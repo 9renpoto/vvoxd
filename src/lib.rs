@@ -1,5 +1,7 @@
 //! Ultra-lightweight HTTP TTS gateway for VOICEVOX-compatible engines.
 
+pub mod encoder;
+
 /// Crate version synchronized across release artifacts.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

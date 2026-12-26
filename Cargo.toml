@@ -8,3 +8,4 @@ description = "Ultra-lightweight HTTP TTS gateway for VOICEVOX-compatible engine
 repository = "https://github.com/9renpoto/vvoxd"
 
 [dependencies]
+rusty_mp3 = "1.8.1"
