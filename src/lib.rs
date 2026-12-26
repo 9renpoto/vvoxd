@@ -2,7 +2,9 @@
 
 pub mod config;
 pub mod encoder;
+pub mod queue;
 pub mod splitter;
+pub mod voicevox;
 pub mod wav;
 
 /// Crate version synchronized across release artifacts.
