@@ -1,7 +1,9 @@
 //! Ultra-lightweight HTTP TTS gateway for VOICEVOX-compatible engines.
 
+pub mod api;
 pub mod config;
 pub mod encoder;
+pub mod pipeline;
 pub mod queue;
 pub mod splitter;
 pub mod voicevox;
