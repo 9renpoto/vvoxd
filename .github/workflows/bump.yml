@@ -71,7 +71,18 @@ jobs:
             );
             return notes.data.body;
 
-      - run: |
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Sync lockstep package versions
+        env:
+          NEW_VERSION: ${{ steps.get_version.outputs.NEW_VERSION }}
+        run: node .github/scripts/sync-lockstep-version.js sync "$NEW_VERSION"
+
+      - name: Update CHANGELOG
+        run: |
           printf "## v%s (%s)\n%s\n" "$NEW_VERSION" "$(date '+%Y-%m-%d')" "$RESULT" >> new
         env:
           NEW_VERSION: ${{ steps.get_version.outputs.NEW_VERSION }}

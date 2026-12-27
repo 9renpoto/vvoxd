@@ -1,3 +1,6 @@
 coverage:
+  paths:
+    - coverage/rust-lcov.info
+    - coverage/scripts-lcov.info
   badge:
     path: public/coverage.svg
