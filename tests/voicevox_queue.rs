@@ -539,3 +539,39 @@ async fn transport_error_strips_request_url_and_text_query() {
         "error leaked URL/text: {rendered}"
     );
 }
+
+#[tokio::test]
+async fn list_voices_retries_beyond_two_retries_with_full_backoff_budget() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_clone = Arc::clone(&attempts);
+    let (base_url, handle) = spawn_mock_server(move |_| {
+        let attempts = Arc::clone(&attempts_clone);
+        async move {
+            let n = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+            if n <= 3 {
+                return MockResponse::json(503, "busy");
+            }
+            MockResponse::json(
+                200,
+                r#"[{"name":"Voice B","speaker_uuid":"uuid-b","styles":[{"name":"Normal","id":7}]}]"#,
+            )
+        }
+    })
+    .await;
+
+    // With request_timeout=10ms, max_retries=3, retry_delay=20ms:
+    // total backoff = 20 + 40 + 80 = 140ms > fixed 4 * 20ms = 80ms budget.
+    let client = VoicevoxClient::new(
+        base_url,
+        Duration::from_millis(10),
+        3,
+        Duration::from_millis(20),
+    )
+    .unwrap();
+    let voices = client.list_voices().await.unwrap();
+    assert_eq!(attempts.load(Ordering::SeqCst), 4);
+    assert_eq!(voices.len(), 1);
+    assert_eq!(voices[0].id, 7);
+
+    handle.abort();
+}

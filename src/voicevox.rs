@@ -188,11 +188,16 @@ impl VoicevoxClient {
 
     /// Fetches `/speakers` and returns a flattened list of selectable voices.
     pub async fn list_voices(&self) -> Result<Vec<VoiceInfo>, VoicevoxError> {
+        let backoff_budget = (0..self.max_retries).fold(Duration::ZERO, |acc, attempt| {
+            acc.saturating_add(self.backoff_delay(attempt))
+        });
+        // Add a small scheduling margin so the final retry is not starved by timer jitter.
         let deadline = Instant::now()
             + self
                 .request_timeout
                 .saturating_mul(self.max_retries.saturating_add(1) as u32)
-                .saturating_add(self.retry_delay.saturating_mul(4));
+                .saturating_add(backoff_budget)
+                .saturating_add(Duration::from_millis(10));
         let mut last_err = VoicevoxError::Timeout;
         for attempt in 0..=self.max_retries {
             match self.list_voices_once(deadline).await {
