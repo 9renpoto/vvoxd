@@ -26,7 +26,9 @@ COPY src ./src
 RUN RUST_TARGET="$(cat /tmp/rust-target)" && \
     touch src/lib.rs src/main.rs && \
     cargo build --release --locked --target "$RUST_TARGET" --bin vvoxd && \
-    file "target/${RUST_TARGET}/release/vvoxd" | grep -q "statically linked" && \
+    FILE_OUT="$(file "target/${RUST_TARGET}/release/vvoxd")" && \
+    echo "$FILE_OUT" && \
+    echo "$FILE_OUT" | grep -Eq "statically linked|static-pie linked" && \
     mkdir -p /out && \
     cp "target/${RUST_TARGET}/release/vvoxd" /out/vvoxd
 
