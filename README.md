@@ -15,7 +15,7 @@ Ultra-lightweight Rust HTTP TTS gateway in front of VOICEVOX-compatible engines,
 ## Repository Layout
 
 - `/` — `vvoxd` Rust gateway crate (`publish = false`)
-- `packages/n8n-nodes-vvoxd/` — `n8n-nodes-vvoxd` npm package (planned)
+- `packages/n8n-nodes-vvoxd/` — `n8n-nodes-vvoxd` npm package
 - `docs/adr/` — Architecture Decision Records
 - `GLOSSARY.md` — Domain glossary
 
@@ -51,7 +51,7 @@ VOICEVOX 互換エンジンの前段に置く超軽量 Rust HTTP TTS ゲート�
 ## リポジトリ構成
 
 - `/` — `vvoxd` Rust ゲートウェイクレート（`publish = false`）
-- `packages/n8n-nodes-vvoxd/` — `n8n-nodes-vvoxd` npm パッケージ（予定）
+- `packages/n8n-nodes-vvoxd/` — `n8n-nodes-vvoxd` npm パッケージ
 - `docs/adr/` — アーキテクチャ決定記録（ADR）
 - `GLOSSARY.md` — ドメイン用語集
 
