@@ -259,10 +259,24 @@ fn validate_request(
     Ok((segments, response_format))
 }
 
+fn map_voicevox_error(err: VoicevoxError) -> ApiError {
+    match err {
+        VoicevoxError::Timeout => ApiError::timeout(),
+        VoicevoxError::UpstreamStatus { status, .. } => {
+            ApiError::upstream("voicevox_error", format!("VOICEVOX returned HTTP {status}"))
+        }
+        VoicevoxError::UpstreamRequest(_) => {
+            ApiError::upstream("voicevox_error", "VOICEVOX upstream request failed")
+        }
+        VoicevoxError::InvalidResponse(_) => {
+            ApiError::upstream("voicevox_error", "invalid VOICEVOX response")
+        }
+    }
+}
+
 fn map_pipeline_error(err: PipelineError) -> ApiError {
     match err {
-        PipelineError::Upstream(VoicevoxError::Timeout) => ApiError::timeout(),
-        PipelineError::Upstream(other) => ApiError::upstream("voicevox_error", other.to_string()),
+        PipelineError::Upstream(inner) => map_voicevox_error(inner),
         PipelineError::Wav(wav_err) => {
             ApiError::upstream("invalid_upstream_wav", wav_err.to_string())
         }
@@ -283,14 +297,22 @@ async fn healthz() -> impl IntoResponse {
 }
 
 async fn list_voices(State(state): State<AppState>) -> Result<impl IntoResponse, ApiError> {
-    let voices = state
-        .voicevox
-        .list_voices()
-        .await
-        .map_err(|err| match err {
-            VoicevoxError::Timeout => ApiError::timeout(),
-            other => ApiError::upstream("voicevox_error", other.to_string()),
-        })?;
+    let voices = state.voicevox.list_voices().await.map_err(|err| {
+        tracing::warn!(
+            error_kind = match &err {
+                VoicevoxError::Timeout => "upstream_timeout",
+                VoicevoxError::UpstreamStatus { .. } => "upstream_status",
+                VoicevoxError::UpstreamRequest(_) => "upstream_request",
+                VoicevoxError::InvalidResponse(_) => "upstream_invalid_response",
+            },
+            upstream_status = match &err {
+                VoicevoxError::UpstreamStatus { status, .. } => Some(*status),
+                _ => None,
+            },
+            "failed to list voices"
+        );
+        map_voicevox_error(err)
+    })?;
     let body = serde_json::to_vec(&json!({ "voices": voices })).map_err(|err| {
         ApiError::new(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -389,7 +411,8 @@ async fn dialogue(State(state): State<AppState>, body: Body) -> Result<Response,
             segment_count,
             chunk_count,
             format = response_format.content_type(),
-            error = %err,
+            error_kind = err.log_kind(),
+            upstream_status = err.upstream_status(),
             "dialogue synthesis failed"
         );
         map_pipeline_error(err)

@@ -51,6 +51,29 @@ impl fmt::Display for PipelineError {
 
 impl std::error::Error for PipelineError {}
 
+impl PipelineError {
+    /// Returns a sanitized error category suitable for structured logs without URLs or response bodies.
+    pub fn log_kind(&self) -> &'static str {
+        match self {
+            Self::Upstream(VoicevoxError::Timeout) => "upstream_timeout",
+            Self::Upstream(VoicevoxError::UpstreamStatus { .. }) => "upstream_status",
+            Self::Upstream(VoicevoxError::UpstreamRequest(_)) => "upstream_request",
+            Self::Upstream(VoicevoxError::InvalidResponse(_)) => "upstream_invalid_response",
+            Self::Wav(_) => "invalid_upstream_wav",
+            Self::Encode(_) => "encode_error",
+            Self::EmptyChunks => "empty_chunks",
+        }
+    }
+
+    /// Returns the upstream HTTP status code when the failure came from a non-2xx upstream response.
+    pub fn upstream_status(&self) -> Option<u16> {
+        match self {
+            Self::Upstream(VoicevoxError::UpstreamStatus { status, .. }) => Some(*status),
+            _ => None,
+        }
+    }
+}
+
 enum AudioSink {
     Mp3 {
         encoder: Box<dyn Mp3StreamEncoder>,
@@ -145,4 +168,26 @@ pub async fn synthesize_dialogue(
     }
 
     sink.ok_or(PipelineError::EmptyChunks)?.finish()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PipelineError;
+    use crate::voicevox::VoicevoxError;
+
+    #[test]
+    fn sanitized_log_fields_exclude_raw_body_and_url() {
+        let status_err = PipelineError::Upstream(VoicevoxError::UpstreamStatus {
+            status: 500,
+            message: "SECRET_INPUT_ECHO".to_string(),
+        });
+        assert_eq!(status_err.log_kind(), "upstream_status");
+        assert_eq!(status_err.upstream_status(), Some(500));
+
+        let req_err = PipelineError::Upstream(VoicevoxError::UpstreamRequest(
+            "http://vv/audio_query?text=SECRET".to_string(),
+        ));
+        assert_eq!(req_err.log_kind(), "upstream_request");
+        assert_eq!(req_err.upstream_status(), None);
+    }
 }

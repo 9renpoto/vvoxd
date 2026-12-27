@@ -664,3 +664,37 @@ async fn client_disconnect_releases_queue_for_next_request() {
     gw_task.abort();
     vv_task.abort();
 }
+
+#[tokio::test]
+async fn upstream_error_response_does_not_leak_echoed_input_text() {
+    let (vv_url, vv_task) = spawn_mock_voicevox(|_| async {
+        MockReply {
+            status: 500,
+            content_type: "text/plain",
+            body: b"upstream echoed SECRET_ECHO_TEXT".to_vec(),
+            delay: Duration::ZERO,
+        }
+    })
+    .await;
+
+    let (gw_url, gw_task) = spawn_gateway(test_config(vv_url)).await;
+    let res = reqwest::Client::new()
+        .post(format!("{gw_url}/v1/audio/dialogue"))
+        .json(&json!({ "segments": [{ "text": "SECRET_ECHO_TEXT" }] }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 502);
+    let body = res.text().await.unwrap();
+    assert!(
+        !body.contains("SECRET_ECHO_TEXT"),
+        "502 response leaked echoed input text: {body}"
+    );
+    assert!(
+        body.contains("500"),
+        "expected status code in sanitized error: {body}"
+    );
+
+    gw_task.abort();
+    vv_task.abort();
+}
