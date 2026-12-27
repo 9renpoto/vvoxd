@@ -125,7 +125,26 @@ fn split_long_sentence(sentence: &str, max_chunk_chars: usize) -> Vec<String> {
             .rev()
             .find(|(idx, ch)| *idx >= min_cut && ch.is_whitespace())
             .map(|(idx, _)| idx + 1);
-        let cut = comma_cut.or(ws_cut).unwrap_or(max_chunk_chars);
+        let mut cut = comma_cut.or(ws_cut).unwrap_or(max_chunk_chars);
+
+        // Keep sentence-ending punctuation and closing brackets/quotes attached to preceding text.
+        if cut < rest.len()
+            && (is_sentence_terminator(rest[cut]) || is_closing_bracket_or_quote(rest[cut]))
+        {
+            let mut adj = cut;
+            while adj > 0
+                && (is_sentence_terminator(rest[adj - 1])
+                    || is_closing_bracket_or_quote(rest[adj - 1]))
+            {
+                adj -= 1;
+            }
+            if adj > 1 {
+                adj -= 1;
+            }
+            if adj > 0 {
+                cut = adj;
+            }
+        }
 
         let head: String = rest[..cut].iter().collect();
         let trimmed_head = head.trim();
@@ -413,6 +432,34 @@ mod tests {
         let pauses: Vec<u32> = chunks.iter().map(|c| c.pause_after_ms).collect();
         assert_eq!(pauses, vec![250, 400, 700, 0, 1500, 0]);
         assert_eq!(chunks[2].speed, 1.2);
+    }
+
+    #[test]
+    fn preserves_hanging_closing_quotes_on_long_sentence_split() {
+        let s121 = format!("「{}。」", "あ".repeat(118));
+        let c121 = build_dialogue_chunks(&[seg(&s121, 3)], default_opts()).unwrap();
+        assert_eq!(c121.len(), 2);
+        assert_eq!(c121[0].text.chars().count(), 118);
+        assert_eq!(c121[1].text, "あ。」");
+        assert_eq!(c121[0].pause_after_ms, 0);
+        assert_eq!(c121[1].pause_after_ms, 0);
+
+        let s122 = format!("「{}。」", "あ".repeat(119));
+        let c122 = build_dialogue_chunks(&[seg(&s122, 3)], default_opts()).unwrap();
+        assert_eq!(c122.len(), 2);
+        assert_eq!(c122[0].text.chars().count(), 119);
+        assert_eq!(c122[1].text, "あ。」");
+
+        // All-punctuation input must still make progress and terminate cleanly.
+        let opts = SplitOptions {
+            max_chunk_chars: 10,
+            ..default_opts()
+        };
+        let punct = "。".repeat(15);
+        let p_chunks = build_dialogue_chunks(&[seg(&punct, 3)], opts).unwrap();
+        assert_eq!(p_chunks.len(), 2);
+        assert_eq!(p_chunks[0].text.chars().count(), 10);
+        assert_eq!(p_chunks[1].text.chars().count(), 5);
     }
 
     #[test]

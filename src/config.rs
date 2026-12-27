@@ -124,6 +124,71 @@ where
     Ok(val)
 }
 
+fn validate_port(raw_port: &str, key: &'static str) -> Result<(), ConfigError> {
+    if raw_port.is_empty() || !raw_port.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(config_err(key, "port must be a numeric value in 1..=65535"));
+    }
+    let port = raw_port
+        .parse::<u16>()
+        .map_err(|_| config_err(key, "port must be in 1..=65535"))?;
+    if port == 0 {
+        return Err(config_err(key, "port must be in 1..=65535"));
+    }
+    Ok(())
+}
+
+fn validate_authority(authority: &str, key: &'static str) -> Result<(), ConfigError> {
+    if authority.is_empty() {
+        return Err(config_err(key, "must include a non-empty host"));
+    }
+    if authority.contains('@') {
+        return Err(config_err(key, "must not include userinfo"));
+    }
+
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ip_str, rest)) = after_open.split_once(']') else {
+            return Err(config_err(key, "unterminated IPv6 host literal"));
+        };
+        ip_str
+            .parse::<std::net::Ipv6Addr>()
+            .map_err(|_| config_err(key, "invalid IPv6 host literal"))?;
+        if let Some(port_part) = rest.strip_prefix(':') {
+            validate_port(port_part, key)?;
+        } else if !rest.is_empty() {
+            return Err(config_err(key, "invalid characters after IPv6 literal"));
+        }
+        return Ok(());
+    }
+
+    if authority.contains('[') || authority.contains(']') {
+        return Err(config_err(key, "invalid brackets in host"));
+    }
+
+    let (host, port_opt) = match authority.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if host.is_empty() {
+        return Err(config_err(key, "must include a non-empty host"));
+    }
+    let valid_labels = host.split('.').all(|label| {
+        !label.is_empty()
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    if !valid_labels {
+        return Err(config_err(
+            key,
+            "must include a valid hostname or IPv4 host",
+        ));
+    }
+    if let Some(port_str) = port_opt {
+        validate_port(port_str, key)?;
+    }
+    Ok(())
+}
+
 fn parse_voicevox_url<F>(lookup: &F) -> Result<String, ConfigError>
 where
     F: Fn(&str) -> Option<String>,
@@ -134,14 +199,15 @@ where
     if trimmed.chars().any(char::is_whitespace) {
         return Err(config_err(KEY, "must not contain whitespace"));
     }
+    if trimmed.contains('?') || trimmed.contains('#') {
+        return Err(config_err(KEY, "must not contain query or fragment"));
+    }
     let rest = trimmed
         .strip_prefix("http://")
         .or_else(|| trimmed.strip_prefix("https://"))
         .ok_or_else(|| config_err(KEY, "must start with http:// or https://"))?;
-    let host = rest.split('/').next().unwrap_or("");
-    if host.is_empty() {
-        return Err(config_err(KEY, "must include a non-empty host"));
-    }
+    let authority = rest.split('/').next().unwrap_or("");
+    validate_authority(authority, KEY)?;
     Ok(trimmed.to_string())
 }
 
@@ -273,12 +339,36 @@ mod tests {
     }
 
     #[test]
+    fn accepts_ipv6_ipv4_and_path_prefixed_voicevox_urls() {
+        for (input, expected) in [
+            ("http://[::1]:50021", "http://[::1]:50021"),
+            (
+                "http://127.0.0.1:50021/prefix/",
+                "http://127.0.0.1:50021/prefix",
+            ),
+            ("https://vv.example.com", "https://vv.example.com"),
+        ] {
+            let cfg = Config::from_lookup(lookup_from(&[("VOICEVOX_URL", input)])).unwrap();
+            assert_eq!(cfg.voicevox_url, expected);
+        }
+    }
+
+    #[test]
     fn rejects_invalid_values() {
         let bad_cases = [
             ("PORT", "0"),
             ("PORT", "not-a-port"),
             ("VOICEVOX_URL", "ftp://example.com"),
             ("VOICEVOX_URL", "http://"),
+            ("VOICEVOX_URL", "http://:50021"),
+            ("VOICEVOX_URL", "http://host:invalid"),
+            ("VOICEVOX_URL", "http://host:0"),
+            ("VOICEVOX_URL", "http://host:99999"),
+            ("VOICEVOX_URL", "http://[::1"),
+            ("VOICEVOX_URL", "http://user@host:50021"),
+            ("VOICEVOX_URL", "http://host:50021?x=1"),
+            ("VOICEVOX_URL", "http://host:50021#frag"),
+            ("VOICEVOX_URL", "http://host:1:2"),
             ("VOICEVOX_URL", "http://host with space:50021"),
             ("DEFAULT_SPEAKER", "-1"),
             ("MP3_BITRATE", "999k"),
