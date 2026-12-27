@@ -127,6 +127,30 @@ impl AudioSink {
     }
 }
 
+/// Number of mono PCM samples processed per encoding slice (8 MPEG-2 frames at 24 kHz).
+const ENCODE_SLICE_SAMPLES: usize = 4_608;
+
+fn check_deadline(deadline: Instant) -> Result<(), PipelineError> {
+    if Instant::now() >= deadline {
+        Err(PipelineError::Upstream(VoicevoxError::Timeout))
+    } else {
+        Ok(())
+    }
+}
+
+async fn push_pcm_bounded(
+    sink: &mut AudioSink,
+    pcm: &[i16],
+    deadline: Instant,
+) -> Result<(), PipelineError> {
+    for slice in pcm.chunks(ENCODE_SLICE_SAMPLES) {
+        check_deadline(deadline)?;
+        sink.push_pcm(slice)?;
+        tokio::task::yield_now().await;
+    }
+    Ok(())
+}
+
 /// Synthesizes chunks sequentially and encodes PCM and trailing silence incrementally.
 pub async fn synthesize_dialogue(
     chunks: &[SynthesisChunk],
@@ -147,6 +171,7 @@ pub async fn synthesize_dialogue(
             .synthesize_chunk(&chunk.text, chunk.voice, chunk.speed, deadline)
             .await
             .map_err(PipelineError::Upstream)?;
+        check_deadline(deadline)?;
 
         let (fmt, pcm) = parse_mono_pcm16_wav(&wav_bytes).map_err(PipelineError::Wav)?;
         let sample_rate =
@@ -160,20 +185,48 @@ pub async fn synthesize_dialogue(
             }
         };
 
-        active_sink.push_pcm(&pcm)?;
+        push_pcm_bounded(active_sink, &pcm, deadline).await?;
         if chunk.pause_after_ms > 0 {
             let silence = silence_pcm16(sample_rate, chunk.pause_after_ms);
-            active_sink.push_pcm(&silence)?;
+            push_pcm_bounded(active_sink, &silence, deadline).await?;
         }
     }
 
-    sink.ok_or(PipelineError::EmptyChunks)?.finish()
+    check_deadline(deadline)?;
+    let output = sink.ok_or(PipelineError::EmptyChunks)?.finish()?;
+    // `timeout_at` cannot interrupt synchronous `finish()`; re-check before returning audio.
+    check_deadline(deadline)?;
+    Ok(output)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::PipelineError;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    use tokio::time::Instant;
+
+    use super::{AudioSink, ENCODE_SLICE_SAMPLES, PipelineError, check_deadline, push_pcm_bounded};
+    use crate::encoder::{EncodeError, Mp3StreamEncoder};
     use crate::voicevox::VoicevoxError;
+
+    struct SlowEncoder {
+        calls: Arc<AtomicUsize>,
+        sleep_per_call: Duration,
+    }
+
+    impl Mp3StreamEncoder for SlowEncoder {
+        fn push_pcm(&mut self, _samples: &[i16], _out: &mut Vec<u8>) -> Result<(), EncodeError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            std::thread::sleep(self.sleep_per_call);
+            Ok(())
+        }
+
+        fn finish(self: Box<Self>, _out: &mut Vec<u8>) -> Result<(), EncodeError> {
+            Ok(())
+        }
+    }
 
     #[test]
     fn sanitized_log_fields_exclude_raw_body_and_url() {
@@ -189,5 +242,34 @@ mod tests {
         ));
         assert_eq!(req_err.log_kind(), "upstream_request");
         assert_eq!(req_err.upstream_status(), None);
+    }
+
+    #[tokio::test]
+    async fn check_deadline_rejects_expired_deadline() {
+        let expired = Instant::now() - Duration::from_millis(1);
+        assert_eq!(
+            check_deadline(expired),
+            Err(PipelineError::Upstream(VoicevoxError::Timeout))
+        );
+    }
+
+    #[tokio::test]
+    async fn push_pcm_bounded_aborts_on_deadline_during_encoding() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let mut sink = AudioSink::Mp3 {
+            encoder: Box::new(SlowEncoder {
+                calls: Arc::clone(&calls),
+                sleep_per_call: Duration::from_millis(15),
+            }),
+            out: Vec::new(),
+        };
+        let pcm = vec![0i16; ENCODE_SLICE_SAMPLES * 4];
+        let deadline = Instant::now() + Duration::from_millis(5);
+
+        let err = push_pcm_bounded(&mut sink, &pcm, deadline)
+            .await
+            .unwrap_err();
+        assert_eq!(err, PipelineError::Upstream(VoicevoxError::Timeout));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 }

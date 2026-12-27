@@ -417,6 +417,9 @@ async fn dialogue(State(state): State<AppState>, body: Body) -> Result<Response,
         );
         map_pipeline_error(err)
     })?;
+    if Instant::now() >= deadline {
+        return Err(ApiError::timeout());
+    }
 
     let content_length = audio.len();
     tracing::info!(
