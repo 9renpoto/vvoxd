@@ -1,0 +1,10 @@
+[package]
+name = "vvoxd"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Ultra-lightweight HTTP TTS gateway for VOICEVOX-compatible engines"
+repository = "https://github.com/9renpoto/vvoxd"
+
+[dependencies]

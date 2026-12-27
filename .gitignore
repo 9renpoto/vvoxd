@@ -1,1 +1,8 @@
 /coverage/
+/target/
+node_modules/
+packages/*/dist/
+*.mp3
+*.wav
+!tests/fixtures/**/*.mp3
+!tests/fixtures/**/*.wav
