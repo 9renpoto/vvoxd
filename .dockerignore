@@ -1,0 +1,13 @@
+.git
+.github
+target
+packages
+coverage
+public
+docs
+tests
+examples
+node_modules
+*.md
+*.mp3
+*.wav
