@@ -95,11 +95,19 @@ impl SynthesisQueue {
 
     /// Acquires the single synthesis permit before `deadline`, returning `Full` if bounded capacity is exhausted.
     pub async fn acquire_until(&self, deadline: Instant) -> Result<SynthesisPermit, QueueError> {
+        if Instant::now() >= deadline {
+            return Err(QueueError::Timeout);
+        }
         let mut slot = self.try_reserve_slot()?;
         let permit = timeout_at(deadline, Arc::clone(&self.semaphore).acquire_owned())
             .await
             .map_err(|_| QueueError::Timeout)?
             .map_err(|_| QueueError::Timeout)?;
+        // `timeout_at` polls the inner future before checking the timer; re-check after acquisition.
+        if Instant::now() >= deadline {
+            drop(permit);
+            return Err(QueueError::Timeout);
+        }
         slot.transferred = true;
         Ok(SynthesisPermit {
             _permit: permit,

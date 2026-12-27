@@ -162,9 +162,11 @@ impl VoicevoxClient {
             });
         }
 
-        let speakers: Vec<RawSpeaker> = timeout_at(deadline, resp.json())
+        let body_bytes = timeout_at(deadline, resp.bytes())
             .await
             .map_err(|_| VoicevoxError::Timeout)?
+            .map_err(map_reqwest_err)?;
+        let speakers: Vec<RawSpeaker> = serde_json::from_slice(&body_bytes)
             .map_err(|err| VoicevoxError::InvalidResponse(err.to_string()))?;
 
         let mut voices = Vec::new();
@@ -236,9 +238,11 @@ impl VoicevoxClient {
             });
         }
 
-        let mut query_json: Value = timeout_at(deadline, query_resp.json())
+        let query_bytes = timeout_at(deadline, query_resp.bytes())
             .await
             .map_err(|_| VoicevoxError::Timeout)?
+            .map_err(map_reqwest_err)?;
+        let mut query_json: Value = serde_json::from_slice(&query_bytes)
             .map_err(|err| VoicevoxError::InvalidResponse(err.to_string()))?;
 
         let obj = query_json.as_object_mut().ok_or_else(|| {
@@ -310,6 +314,7 @@ fn map_reqwest_err(err: reqwest::Error) -> VoicevoxError {
     if err.is_timeout() {
         VoicevoxError::Timeout
     } else {
-        VoicevoxError::UpstreamRequest(err.to_string())
+        // Strip the request URL so query parameters such as synthesis text never leak into errors or logs.
+        VoicevoxError::UpstreamRequest(err.without_url().to_string())
     }
 }

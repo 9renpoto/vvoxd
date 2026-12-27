@@ -403,3 +403,139 @@ async fn queue_serializes_bounds_depth_times_out_and_releases_on_drop() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn queue_rejects_already_expired_deadline_when_idle() {
+    let queue = SynthesisQueue::new(1);
+    let expired = Instant::now() - Duration::from_millis(1);
+    assert_eq!(
+        queue.acquire_until(expired).await.err(),
+        Some(QueueError::Timeout)
+    );
+
+    // Slot must remain completely free and usable.
+    let _permit = queue
+        .acquire_until(Instant::now() + Duration::from_millis(100))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn synthesize_chunk_retries_truncated_json_body_and_fails_fast_on_malformed_json() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_clone = Arc::clone(&attempts);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    let server = tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let attempts = Arc::clone(&attempts_clone);
+            tokio::spawn(async move {
+                let Some(req) = read_http_request(&mut stream).await else {
+                    return;
+                };
+                match req.path.as_str() {
+                    "/audio_query" => {
+                        let n = attempts.fetch_add(1, Ordering::SeqCst) + 1;
+                        if n == 1 {
+                            // Claim 50 bytes but drop connection after 2 bytes to simulate mid-body drop.
+                            let head = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 50\r\nConnection: close\r\n\r\n{\"";
+                            let _ = stream.write_all(head.as_bytes()).await;
+                            let _ = stream.shutdown().await;
+                        } else {
+                            let body = r#"{"speedScale":1.0}"#;
+                            let head = format!(
+                                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                body.len()
+                            );
+                            let _ = stream.write_all(head.as_bytes()).await;
+                            let _ = stream.shutdown().await;
+                        }
+                    }
+                    "/synthesis" => {
+                        let body = b"RIFFWAVE";
+                        let head = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            body.len()
+                        );
+                        let _ = stream.write_all(head.as_bytes()).await;
+                        let _ = stream.write_all(body).await;
+                        let _ = stream.shutdown().await;
+                    }
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let client = VoicevoxClient::new(
+        format!("http://{addr}"),
+        Duration::from_secs(2),
+        1,
+        Duration::from_millis(5),
+    )
+    .unwrap();
+    let wav = client
+        .synthesize_chunk(
+            "retry-body",
+            3,
+            1.0,
+            Instant::now() + Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wav, b"RIFFWAVE");
+    assert_eq!(attempts.load(Ordering::SeqCst), 2);
+    server.abort();
+
+    // Malformed JSON must not be retried.
+    let bad_attempts = Arc::new(AtomicUsize::new(0));
+    let bad_clone = Arc::clone(&bad_attempts);
+    let (bad_url, bad_handle) = spawn_mock_server(move |_| {
+        let bad = Arc::clone(&bad_clone);
+        async move {
+            bad.fetch_add(1, Ordering::SeqCst);
+            MockResponse::json(200, "{not-json")
+        }
+    })
+    .await;
+
+    let bad_client =
+        VoicevoxClient::new(bad_url, Duration::from_secs(2), 2, Duration::from_millis(5)).unwrap();
+    let err = bad_client
+        .synthesize_chunk("bad-json", 3, 1.0, Instant::now() + Duration::from_secs(5))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, VoicevoxError::InvalidResponse(_)));
+    assert_eq!(bad_attempts.load(Ordering::SeqCst), 1);
+    bad_handle.abort();
+}
+
+#[tokio::test]
+async fn transport_error_strips_request_url_and_text_query() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    drop(listener);
+
+    let client = VoicevoxClient::new(
+        format!("http://127.0.0.1:{port}"),
+        Duration::from_secs(2),
+        0,
+        Duration::ZERO,
+    )
+    .unwrap();
+    let err = client
+        .synthesize_chunk(
+            "SECRET_PHRASE_XYZ",
+            3,
+            1.0,
+            Instant::now() + Duration::from_secs(2),
+        )
+        .await
+        .unwrap_err();
+    let rendered = err.to_string();
+    assert!(
+        !rendered.contains("SECRET_PHRASE_XYZ") && !rendered.contains("/audio_query"),
+        "error leaked URL/text: {rendered}"
+    );
+}
