@@ -1,0 +1,48 @@
+{
+  "name": "n8n-nodes-vvoxd",
+  "version": "0.1.0",
+  "description": "n8n community node for the vvoxd HTTP TTS gateway",
+  "keywords": [
+    "n8n-community-node-package",
+    "vvoxd",
+    "voicevox",
+    "tts"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "9renpoto",
+    "email": "520693+9renpoto@users.noreply.github.com"
+  },
+  "homepage": "https://github.com/9renpoto/vvoxd",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/9renpoto/vvoxd.git",
+    "directory": "packages/n8n-nodes-vvoxd"
+  },
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/VvoxdApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/Vvoxd/Vvoxd.node.js"
+    ]
+  },
+  "scripts": {
+    "build": "n8n-node build",
+    "lint": "n8n-node lint",
+    "test": "node --test test/*.test.mjs",
+    "test:coverage": "mkdir -p ../../coverage && node --test --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=../../coverage/n8n-lcov.info test/*.test.mjs"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@n8n/node-cli": "^1.7.4",
+    "n8n-workflow": "^3.7.3"
+  }
+}
