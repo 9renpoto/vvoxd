@@ -2,11 +2,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
-const { verifyPackFiles, runCli } = require("./verify-n8n-node-pack");
+const { verifyPackFiles, runCli } = require("./verify-n8n-node-pack.ts");
 
-const SCRIPT_PATH = path.join(__dirname, "verify-n8n-node-pack.js");
+const SCRIPT_PATH = path.join(__dirname, "verify-n8n-node-pack.ts");
 
-function makePackJson(paths) {
+function makePackJson(paths: string[]): string {
   return JSON.stringify([
     {
       name: "n8n-nodes-vvoxd",

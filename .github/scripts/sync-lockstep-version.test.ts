@@ -6,14 +6,21 @@ const path = require("node:path");
 const {
   syncLockstepVersion,
   verifyReleaseTag,
-} = require("./sync-lockstep-version");
+} = require("./sync-lockstep-version.ts");
+
+interface TempRepoOptions {
+  includeNodePackage?: boolean;
+  nodeVersion?: string;
+  nodeLockVersion?: string;
+  nodeLockRootPkgVersion?: string;
+}
 
 function makeTempRepo({
   includeNodePackage = true,
   nodeVersion = "0.1.0",
   nodeLockVersion = nodeVersion,
   nodeLockRootPkgVersion = nodeLockVersion,
-} = {}) {
+}: TempRepoOptions = {}): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vvoxd-lockstep-"));
   fs.writeFileSync(
     path.join(dir, "Cargo.toml"),
@@ -66,7 +73,7 @@ test("syncLockstepVersion updates Cargo.toml, Cargo.lock (vvoxd only), package.j
         path.join(dir, "packages", "n8n-nodes-vvoxd", "package.json"),
         "utf8",
       ),
-    );
+    ) as { version: string };
     assert.equal(pkg.version, "0.2.3");
 
     const lock = JSON.parse(
@@ -74,7 +81,7 @@ test("syncLockstepVersion updates Cargo.toml, Cargo.lock (vvoxd only), package.j
         path.join(dir, "packages", "n8n-nodes-vvoxd", "package-lock.json"),
         "utf8",
       ),
-    );
+    ) as { version: string; packages: Record<string, { version: string }> };
     assert.equal(lock.version, "0.2.3");
     assert.equal(lock.packages[""].version, "0.2.3");
 

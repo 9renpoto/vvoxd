@@ -74,12 +74,12 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: latest
 
       - name: Sync lockstep package versions
         env:
           NEW_VERSION: ${{ steps.get_version.outputs.NEW_VERSION }}
-        run: node .github/scripts/sync-lockstep-version.js sync "$NEW_VERSION"
+        run: node .github/scripts/sync-lockstep-version.ts sync "$NEW_VERSION"
 
       - name: Update CHANGELOG
         run: |

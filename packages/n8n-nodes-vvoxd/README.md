@@ -18,7 +18,7 @@ npm ci
 npm run lint
 npm run build
 npm run test:coverage
-npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
+npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.ts
 ```
 
 ## Releasing
@@ -28,7 +28,7 @@ npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
 The [`.github/workflows/release.yml`](../../.github/workflows/release.yml) workflow:
 
 1. Verifies that the release tag matches `Cargo.toml`, `Cargo.lock`, `packages/n8n-nodes-vvoxd/package.json`, and `packages/n8n-nodes-vvoxd/package-lock.json`.
-2. Runs `npm ci`, `npm run lint`, `npm run build`, `npm test`, and tarball file verification (`verify-n8n-node-pack.js`).
+2. Runs `npm ci`, `npm run lint`, `npm run build`, `npm test`, and tarball file verification (`verify-n8n-node-pack.ts`).
 3. Publishes the package with `npm publish --provenance --access public` using OIDC Trusted Publishing (`id-token: write`, no `NPM_TOKEN` secret).
 
 ### One-time npm Trusted Publishing setup
@@ -71,7 +71,7 @@ npm ci
 npm run lint
 npm run build
 npm run test:coverage
-npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
+npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.ts
 ```
 
 ## リリース手順
@@ -81,7 +81,7 @@ npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
 [`.github/workflows/release.yml`](../../.github/workflows/release.yml) ワークフローは以下を実行します。
 
 1. リリースタグと `Cargo.toml`・`Cargo.lock`・`packages/n8n-nodes-vvoxd/package.json`・`packages/n8n-nodes-vvoxd/package-lock.json` のバージョン一致を検証します。
-2. `npm ci`・`npm run lint`・`npm run build`・`npm test` および公開 tarball 内容の検証（`verify-n8n-node-pack.js`）を実行します。
+2. `npm ci`・`npm run lint`・`npm run build`・`npm test` および公開 tarball 内容の検証（`verify-n8n-node-pack.ts`）を実行します。
 3. OIDC Trusted Publishing（`id-token: write`、`NPM_TOKEN` シークレット不要）により `npm publish --provenance --access public` で公開します。
 
 ### 初回の npm Trusted Publishing 設定
