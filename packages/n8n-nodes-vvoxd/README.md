@@ -14,11 +14,35 @@ n8n community node for the `vvoxd` HTTP TTS gateway.
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run lint
 npm run build
 npm run test:coverage
+npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
 ```
+
+## Releasing
+
+`n8n-nodes-vvoxd` is released in lockstep with `vvoxd` when a GitHub Release (`vX.Y.Z`) is published ([ADR 0001](../../docs/adr/0001-monorepo-layout-and-distribution.md)).
+
+The [`.github/workflows/release.yml`](../../.github/workflows/release.yml) workflow:
+
+1. Verifies that the release tag matches `Cargo.toml`, `Cargo.lock`, `packages/n8n-nodes-vvoxd/package.json`, and `packages/n8n-nodes-vvoxd/package-lock.json`.
+2. Runs `npm ci`, `npm run lint`, `npm run build`, `npm test`, and tarball file verification (`verify-n8n-node-pack.js`).
+3. Publishes the package with `npm publish --provenance --access public` using OIDC Trusted Publishing (`id-token: write`, no `NPM_TOKEN` secret).
+
+### One-time npm Trusted Publishing setup
+
+On [npmjs.com](https://www.npmjs.com/), open the `n8n-nodes-vvoxd` package **Settings → Trusted Publisher → GitHub Actions** and configure:
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `9renpoto` |
+| Repository name | `vvoxd` |
+| Workflow filename | `release.yml` |
+| Environment | *(leave empty)* |
+
+npm requires the package to exist on npmjs.com before a Trusted Publisher can be attached. For the very first setup, publish an initial version once from an authorized maintainer account, attach the Trusted Publisher above, and then publish subsequent releases tokenlessly from GitHub Releases.
 
 ## License
 
@@ -43,11 +67,35 @@ MIT
 ## 開発
 
 ```bash
-npm install
+npm ci
 npm run lint
 npm run build
 npm run test:coverage
+npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
 ```
+
+## リリース手順
+
+`n8n-nodes-vvoxd` は GitHub Release（`vX.Y.Z`）の公開を契機に、`vvoxd` 本体と同一バージョン（lockstep）で公開されます（[ADR 0001](../../docs/adr/0001-monorepo-layout-and-distribution.md)）。
+
+[`.github/workflows/release.yml`](../../.github/workflows/release.yml) ワークフローは以下を実行します。
+
+1. リリースタグと `Cargo.toml`・`Cargo.lock`・`packages/n8n-nodes-vvoxd/package.json`・`packages/n8n-nodes-vvoxd/package-lock.json` のバージョン一致を検証します。
+2. `npm ci`・`npm run lint`・`npm run build`・`npm test` および公開 tarball 内容の検証（`verify-n8n-node-pack.js`）を実行します。
+3. OIDC Trusted Publishing（`id-token: write`、`NPM_TOKEN` シークレット不要）により `npm publish --provenance --access public` で公開します。
+
+### 初回の npm Trusted Publishing 設定
+
+[npmjs.com](https://www.npmjs.com/) で `n8n-nodes-vvoxd` パッケージの **Settings → Trusted Publisher → GitHub Actions** を開き、以下を設定します。
+
+| 項目 | 値 |
+| --- | --- |
+| Repository owner | `9renpoto` |
+| Repository name | `vvoxd` |
+| Workflow filename | `release.yml` |
+| Environment | *（空欄）* |
+
+npm の仕様上、Trusted Publisher を紐付けるにはパッケージが npmjs.com 上に既に存在している必要があります。初回のみメンテナーアカウントから初期バージョンを一度公開したうえで上記 Trusted Publisher を設定すると、以降のリリースを GitHub Release からトークンレスで公開できます。
 
 ## ライセンス
 

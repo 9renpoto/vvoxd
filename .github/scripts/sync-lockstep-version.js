@@ -105,6 +105,21 @@ function verifyReleaseTag(tagName, rootDir = process.cwd()) {
     checks.push([path.join(NODE_PACKAGE_DIR, "package.json"), pkg.version]);
   }
 
+  const pkgLockPath = path.join(rootDir, NODE_PACKAGE_DIR, "package-lock.json");
+  if (fs.existsSync(pkgLockPath)) {
+    const lock = JSON.parse(fs.readFileSync(pkgLockPath, "utf8"));
+    checks.push([
+      path.join(NODE_PACKAGE_DIR, "package-lock.json"),
+      lock.version,
+    ]);
+    if (lock.packages?.[""]) {
+      checks.push([
+        `${path.join(NODE_PACKAGE_DIR, "package-lock.json")} (packages[""])`,
+        lock.packages[""].version,
+      ]);
+    }
+  }
+
   const mismatches = checks.filter(([, actual]) => actual !== expected);
   if (mismatches.length > 0) {
     const details = mismatches

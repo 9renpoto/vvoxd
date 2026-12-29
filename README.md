@@ -27,6 +27,13 @@ Ultra-lightweight Rust HTTP TTS gateway in front of VOICEVOX-compatible engines,
 | `GET` | `/v1/voices` | Flattened voice list from upstream `/speakers` |
 | `POST` | `/v1/audio/dialogue` | Single- and multi-speaker synthesis returning `audio/mpeg` or `audio/wav` |
 
+## Releasing
+
+Publishing a GitHub Release (`vX.Y.Z`) runs [`.github/workflows/release.yml`](.github/workflows/release.yml) to ship both artifacts in lockstep ([ADR 0001](docs/adr/0001-monorepo-layout-and-distribution.md)):
+
+- Multi-arch OCI image (`ghcr.io/9renpoto/vvoxd`) with SBOM and build provenance attestation.
+- Companion npm package (`n8n-nodes-vvoxd`) via OIDC Trusted Publishing (`--provenance`, no `NPM_TOKEN` secret). See [`packages/n8n-nodes-vvoxd/README.md`](packages/n8n-nodes-vvoxd/README.md) for one-time Trusted Publishing setup.
+
 ## License
 
 [MIT](LICENSE)
@@ -62,6 +69,13 @@ VOICEVOX 互換エンジンの前段に置く超軽量 Rust HTTP TTS ゲート�
 | `GET` | `/healthz` | ヘルスチェック（`200 {"status":"ok"}`） |
 | `GET` | `/v1/voices` | 上流 `/speakers` をフラット化した話者一覧 |
 | `POST` | `/v1/audio/dialogue` | 単話・複数話者対談の音声合成（`audio/mpeg` または `audio/wav`） |
+
+## リリース
+
+GitHub Release（`vX.Y.Z`）を公開すると [`.github/workflows/release.yml`](.github/workflows/release.yml) が実行され、両成果物を同一バージョン（lockstep）で配布します（[ADR 0001](docs/adr/0001-monorepo-layout-and-distribution.md)）。
+
+- マルチアーキ OCI イメージ（`ghcr.io/9renpoto/vvoxd`、SBOM・build provenance attestation 付き）
+- コンパニオン npm パッケージ（`n8n-nodes-vvoxd`、OIDC Trusted Publishing による `--provenance` 公開・`NPM_TOKEN` 不要）。初回の Trusted Publishing 設定手順は [`packages/n8n-nodes-vvoxd/README.md`](packages/n8n-nodes-vvoxd/README.md) を参照してください。
 
 ## ライセンス
 
