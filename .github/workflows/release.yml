@@ -110,19 +110,41 @@ jobs:
         with:
           node-version: "26"
           package-manager-cache: false
-          registry-url: https://registry.npmjs.org
 
-      - name: Publish package with provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Install dependencies
+        working-directory: packages/n8n-nodes-vvoxd
+        run: npm ci
+
+      - name: Lint package
+        working-directory: packages/n8n-nodes-vvoxd
+        run: npm run lint
+
+      - name: Build package
+        working-directory: packages/n8n-nodes-vvoxd
+        run: npm run build
+
+      - name: Run package tests
+        working-directory: packages/n8n-nodes-vvoxd
+        run: npm test
+
+      - name: Verify publishable tarball contents
+        working-directory: packages/n8n-nodes-vvoxd
         run: |
-          if [ ! -f packages/n8n-nodes-vvoxd/package.json ]; then
-            echo "packages/n8n-nodes-vvoxd/package.json not present yet; skipping npm publish"
-            exit 0
-          fi
-          cd packages/n8n-nodes-vvoxd
-          npm ci
-          npm run lint
-          npm run build
-          npm test
-          npm publish --provenance --access public
+          set -euo pipefail
+          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
+
+      - name: Publish package with OIDC provenance
+        working-directory: packages/n8n-nodes-vvoxd
+        run: npm publish --provenance --access public
+
+      - name: Write npm release summary
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          {
+            echo "## Published npm Package"
+            echo ""
+            echo "- **Package:** \`n8n-nodes-vvoxd\`"
+            echo "- **Tag:** \`${RELEASE_TAG}\`"
+            echo "- **Registry:** \`https://www.npmjs.com/package/n8n-nodes-vvoxd\`"
+          } >> "$GITHUB_STEP_SUMMARY"

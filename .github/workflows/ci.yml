@@ -36,10 +36,12 @@ jobs:
       - name: Lint, build, and test n8n-nodes-vvoxd
         working-directory: packages/n8n-nodes-vvoxd
         run: |
+          set -euo pipefail
           npm ci
           npm run lint
           npm run build
           npm run test:coverage
+          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable

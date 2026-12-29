@@ -11,6 +11,8 @@ const {
 function makeTempRepo({
   includeNodePackage = true,
   nodeVersion = "0.1.0",
+  nodeLockVersion = nodeVersion,
+  nodeLockRootPkgVersion = nodeLockVersion,
 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vvoxd-lockstep-"));
   fs.writeFileSync(
@@ -33,10 +35,10 @@ function makeTempRepo({
       `${JSON.stringify(
         {
           name: "n8n-nodes-vvoxd",
-          version: nodeVersion,
+          version: nodeLockVersion,
           lockfileVersion: 3,
           packages: {
-            "": { name: "n8n-nodes-vvoxd", version: nodeVersion },
+            "": { name: "n8n-nodes-vvoxd", version: nodeLockRootPkgVersion },
           },
         },
         null,
@@ -101,5 +103,31 @@ test("rejects invalid semver and mismatched release tags", () => {
     assert.throws(() => verifyReleaseTag("v0.1.0", dir), /mismatch/i);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("verifyReleaseTag rejects package-lock.json version drift", () => {
+  const topLevelDrift = makeTempRepo({
+    nodeVersion: "0.1.0",
+    nodeLockVersion: "0.0.9",
+    nodeLockRootPkgVersion: "0.1.0",
+  });
+  const rootPkgDrift = makeTempRepo({
+    nodeVersion: "0.1.0",
+    nodeLockVersion: "0.1.0",
+    nodeLockRootPkgVersion: "0.0.9",
+  });
+  try {
+    assert.throws(
+      () => verifyReleaseTag("v0.1.0", topLevelDrift),
+      /package-lock\.json/,
+    );
+    assert.throws(
+      () => verifyReleaseTag("v0.1.0", rootPkgDrift),
+      /package-lock\.json/,
+    );
+  } finally {
+    fs.rmSync(topLevelDrift, { recursive: true, force: true });
+    fs.rmSync(rootPkgDrift, { recursive: true, force: true });
   }
 });
