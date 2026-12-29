@@ -23,13 +23,13 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: latest
           package-manager-cache: false
 
       - name: Verify lockstep versions match release tag
         env:
           TAG_NAME: ${{ github.event.release.tag_name }}
-        run: node .github/scripts/sync-lockstep-version.js verify "$TAG_NAME"
+        run: node .github/scripts/sync-lockstep-version.ts verify "$TAG_NAME"
 
   publish-oci:
     name: Publish Multi-Arch OCI Image
@@ -108,7 +108,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "26"
+          node-version: latest
           package-manager-cache: false
 
       - name: Install dependencies
@@ -131,7 +131,7 @@ jobs:
         working-directory: packages/n8n-nodes-vvoxd
         run: |
           set -euo pipefail
-          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.js
+          npm pack --dry-run --json | node ../../.github/scripts/verify-n8n-node-pack.ts
 
       - name: Publish package with OIDC provenance
         working-directory: packages/n8n-nodes-vvoxd
