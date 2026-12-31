@@ -3,6 +3,7 @@
 [![Coverage](https://9renpoto.github.io/vvoxd/coverage.svg)](https://github.com/9renpoto/vvoxd)
 
 Ultra-lightweight Rust HTTP TTS gateway in front of VOICEVOX-compatible engines, paired with the `n8n-nodes-vvoxd` community node in a single MIT-licensed monorepo.
+The Japanese reading of vvoxd is **ブイボックスディー**.
 
 ## Highlights
 
